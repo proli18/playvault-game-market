@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## i-GAMERS architecture
+- All app state (users, sessions, cart, library, transactions, promo) lives in `src/lib/store.tsx` React context persisted to localStorage — demo app with simulated auth/payments; migrate to Lovable Cloud if real accounts are needed.
+- Prices in `src/lib/games.ts` are final with IVA included; never display pre-tax prices. Pricing/validation rules live in `src/lib/pricing.ts` (tested in src/test/pricing.test.ts).
+- Login enforces single session per account: starting a session removes the account's other sessions.
