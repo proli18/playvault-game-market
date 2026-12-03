@@ -47,7 +47,7 @@ function Cart() {
       </div>
       <aside className="h-fit space-y-4 rounded-2xl border border-border bg-card p-6">
         <div className="flex justify-between text-lg font-bold"><span>{t("total")}</span><span className="text-accent">{formatEUR(cartTotal, state.lang)}</span></div>
-        <p className="text-xs text-muted-foreground">{t("vatIncl")}</p>
+        {cartTotal > 0 && <p className="text-xs text-muted-foreground">{t("vatIncl")}</p>}
         <Button size="lg" className="w-full bg-gradient-brand font-bold" onClick={proceed}>{t("checkout")}</Button>
       </aside>
     </div>

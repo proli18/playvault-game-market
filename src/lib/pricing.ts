@@ -15,6 +15,7 @@ export function applyPromo(price: number, genre: string, promo: PromoLike | null
 }
 
 export function formatEUR(n: number, lang: "es" | "en" = "es"): string {
+  if (n <= 0) return lang === "es" ? "Gratis" : "Free";
   return new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-IE", {
     style: "currency",
     currency: "EUR",

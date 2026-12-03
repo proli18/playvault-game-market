@@ -1,21 +1,23 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { CheckCircle2, Download } from "lucide-react";
+import { CheckCircle2, Download, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { useStore } from "@/lib/store";
 import { getGame } from "@/lib/games";
 import { formatEUR } from "@/lib/pricing";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
+import { RequireUser } from "@/components/AppShell";
 import { pageHead } from "@/lib/head";
 
 export const Route = createFileRoute("/downloads")({
   validateSearch: (s: Record<string, unknown>): { receipt?: string } => (typeof s["receipt"] === "string" ? { receipt: s["receipt"] } : {}),
   head: () => pageHead("Descargas", "Gestiona las descargas de tus juegos."),
-  component: Downloads,
+  component: () => <RequireUser><Downloads /></RequireUser>,
 });
 
 function Downloads() {
-  const { t, state, tickDownloads } = useStore();
+  const { t, state, tickDownloads, uninstallGame } = useStore();
   const { receipt } = Route.useSearch();
   const tx = receipt ? state.transactions.find((x) => x.id === receipt) : undefined;
   const pending = state.downloads.some((d) => d.progress < 100);
@@ -46,7 +48,21 @@ function Downloads() {
                 <p className="truncate font-semibold">{g.title}</p>
                 <Progress value={d.progress} aria-label={`Progreso ${g.title}`} />
               </div>
-              <span className={`w-28 text-right text-sm ${done ? "text-success" : "text-muted-foreground"}`}>{done ? "Instalado ✓" : `${Math.floor(d.progress)}%`}</span>
+              <div className="flex items-center gap-3">
+                <span className={`text-right text-sm ${done ? "text-success" : "text-muted-foreground"}`}>{done ? "Instalado ✓" : `${Math.floor(d.progress)}%`}</span>
+                {done && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      uninstallGame(g.id);
+                      toast.info(`${g.title} desinstalado`);
+                    }}
+                  >
+                    <Trash2 className="mr-1 h-3.5 w-3.5" /> Desinstalar
+                  </Button>
+                )}
+              </div>
             </div>
           );
         })}

@@ -62,6 +62,7 @@ function Metrics() {
   const now = Date.now();
   const txs = state.transactions.filter((x) => x.date > now - 30 * 86_400_000);
   const lines = txs.flatMap((x) => x.items.map((i) => ({ ...i, date: x.date, region: x.region, userId: x.userId })));
+  const allLines = state.transactions.flatMap((x) => x.items);
   const sum = (f: (l: (typeof lines)[number]) => boolean) => lines.filter(f).reduce((a, l) => a + l.unit * l.qty, 0);
   const buys = sum((l) => l.type === "buy");
   const rents = sum((l) => l.type === "rent");
@@ -72,8 +73,16 @@ function Metrics() {
     return { dia: `${start.getDate()}/${start.getMonth() + 1}`, Ventas: +inDay.filter((l) => l.type === "buy").reduce((a, l) => a + l.unit * l.qty, 0).toFixed(2), Alquileres: +inDay.filter((l) => l.type === "rent").reduce((a, l) => a + l.unit * l.qty, 0).toFixed(2) };
   });
   const regions = REGIONS.map((r) => ({ name: r, value: +sum((l) => l.region === r).toFixed(2) }));
-  const top = GAMES.map((g) => ({ g, buys: lines.filter((l) => l.gameId === g.id && l.type === "buy").reduce((a, l) => a + l.qty, 0), rents: lines.filter((l) => l.gameId === g.id && l.type === "rent").reduce((a, l) => a + l.qty, 0) }));
+
+  // Sincronizado con la pestaña "Más Vendidos" de Inicio
+  const top = GAMES.map((g) => {
+    const buysCount = allLines.filter((l) => l.gameId === g.id && l.type === "buy").reduce((a, l) => a + l.qty, 0);
+    const rentsCount = allLines.filter((l) => l.gameId === g.id && l.type === "rent").reduce((a, l) => a + l.qty, 0);
+    return { g, buys: buysCount, rents: rentsCount, total: buysCount + rentsCount };
+  });
+
   const clients = state.users.map((u) => ({ u, total: txs.filter((x) => x.userId === u.id).reduce((a, x) => a + x.total, 0), n: txs.filter((x) => x.userId === u.id).length })).filter((c) => c.n).sort((a, b) => b.total - a.total).slice(0, 5);
+
   return (
     <div className="space-y-6 pt-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -93,7 +102,17 @@ function Metrics() {
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
           <h2 className="mb-3 font-semibold">Más vendidos / alquilados</h2>
-          <ol className="space-y-2 text-sm">{[...top].sort((a, b) => b.buys + b.rents - (a.buys + a.rents)).slice(0, 6).map((x, i) => <li key={x.g.id} className="flex justify-between"><span>{i + 1}. {x.g.title}</span><span className="text-muted-foreground">{x.buys} C · {x.rents} A</span></li>)}</ol>
+          <ol className="space-y-2 text-sm">
+            {[...top]
+              .sort((a, b) => b.total - a.total)
+              .slice(0, 6)
+              .map((x, i) => (
+                <li key={x.g.id} className="flex justify-between">
+                  <span>{i + 1}. {x.g.title}</span>
+                  <span className="text-muted-foreground">{x.buys} C · {x.rents} A</span>
+                </li>
+              ))}
+          </ol>
         </div>
         <div className="rounded-2xl border border-border bg-card p-4">
           <h2 className="mb-3 font-semibold">Clientes top</h2>

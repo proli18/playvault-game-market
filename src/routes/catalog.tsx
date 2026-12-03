@@ -39,10 +39,19 @@ function Catalog() {
   const [cats, setCats] = useState<string[]>([]);
   const [range, setRange] = useState<number[]>([0, 80]);
   const [lo, hi] = [range[0] ?? 0, range[1] ?? 80];
+
   const res = GAMES.filter((g) => {
     const p = priceOf(g.id, "buy");
-    return (!plats.length || g.platforms.some((x) => plats.includes(x))) && (!genres.length || genres.includes(g.genre)) && (!cats.length || cats.includes(g.category)) && p >= lo && p <= hi;
+    const gameGenres = Array.isArray(g.genre) ? g.genre : [g.genre];
+    const gameCats = Array.isArray(g.categories) ? g.categories : [g.categories];
+
+    const matchPlats = !plats.length || plats.every((x) => g.platforms.includes(x as never));
+const matchGenres = !genres.length || genres.every((x) => g.genre === x);
+const matchCats = !cats.length || cats.every((x) => g.categories.includes(x as never));
+
+    return matchPlats && matchGenres && matchCats && p >= lo && p <= hi;
   });
+
   return (
     <div className="grid gap-6 md:grid-cols-[240px_1fr]">
       <aside className="h-fit space-y-6 rounded-2xl border border-border bg-card p-5 md:sticky md:top-20">

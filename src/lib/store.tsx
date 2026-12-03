@@ -24,6 +24,7 @@ interface State {
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const DAY = 86_400_000;
+const FREE_GAME_IDS = ["rocket-league", "counter-strike-2", "csgo", "cs-go"];
 
 function seed(now: number): State {
   const names = ["Lucía Martín", "John Carter", "Valentina Ríos", "Kenji Sato", "Pablo García", "Emily Stone", "Mateo Silva", "Mei Chen"];
@@ -39,7 +40,8 @@ function seed(now: number): State {
     const u = users[1 + Math.floor(rnd() * names.length)]!;
     const g = GAMES[Math.floor(rnd() * GAMES.length)]!;
     const type: PurchaseType = rnd() < 0.62 ? "buy" : "rent";
-    const unit = type === "buy" ? g.price : g.rentPrice;
+    const isFree = FREE_GAME_IDS.includes(g.id.toLowerCase());
+    const unit = isFree ? 0 : (type === "buy" ? g.price : g.rentPrice);
     transactions.push({ id: `T${1000 + i}`, userId: u.id, items: [{ gameId: g.id, title: g.title, type, qty: 1, unit }], total: unit, date: now - Math.floor(rnd() * 30 * DAY), region: u.region, card: "4242" });
   }
   const sessions: Session[] = users.slice(1, 6).map((u, i) => ({ id: uid(), userId: u.id, startedAt: now - (i + 1) * 3_600_000, device: ["Chrome · Windows", "Safari · iPhone", "PS5 App", "Firefox · Linux", "Edge · Windows"][i] ?? "Web" }));
@@ -75,7 +77,12 @@ function useStoreValue() {
   const session = state.sessions.find((x) => x.id === state.currentSessionId);
   const user = session ? state.users.find((u) => u.id === session.userId && u.active) ?? null : null;
   const t = (k: TKey) => DICT[state.lang][k];
+
+  const isOwned = (gameId: string) =>
+    !!user && state.library.some((l) => l.userId === user.id && l.gameId === gameId && l.type === "buy");
+
   const priceOf = (gameId: string, type: PurchaseType) => {
+    if (FREE_GAME_IDS.includes(gameId.toLowerCase())) return 0;
     const g = getGame(gameId);
     if (!g) return 0;
     return applyPromo(type === "buy" ? g.price : g.rentPrice, g.genre, state.promo);
@@ -83,7 +90,6 @@ function useStoreValue() {
 
   const startSession = (s: State, userId: string): State => {
     const sess: Session = { id: uid(), userId, startedAt: Date.now(), device: "Navegador web" };
-    // Sesión única: iniciar aquí cierra cualquier otra sesión de esta cuenta
     return { ...s, sessions: [...s.sessions.filter((x) => x.userId !== userId), sess], currentSessionId: sess.id };
   };
 
@@ -95,7 +101,7 @@ function useStoreValue() {
   };
 
   return {
-    state, user, t, priceOf, authOpen,
+    state, user, t, priceOf, isOwned, authOpen,
     cartCount: state.cart.reduce((a, c) => a + c.qty, 0),
     cartTotal: state.cart.reduce((a, c) => a + priceOf(c.gameId, c.type) * c.qty, 0),
     setLang: (lang: Lang) => setState((s) => ({ ...s, lang })),
@@ -123,13 +129,21 @@ function useStoreValue() {
     logout: () => setState((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== s.currentSessionId), currentSessionId: null })),
     updateProfile: (p: Partial<Pick<User, "name" | "region" | "password">>) =>
       setState((s) => ({ ...s, users: s.users.map((u) => (u.id === user?.id ? { ...u, ...p } : u)) })),
-    addToCart: (gameId: string, type: PurchaseType) =>
+    addToCart: (gameId: string, type: PurchaseType): boolean => {
+      // Cambio 3: Si el usuario ya tiene comprado el juego, no se permite volver a añadirlo para comprar
+      if (type === "buy" && isOwned(gameId)) return false;
       setState((s) => {
         const ex = s.cart.find((c) => c.gameId === gameId && c.type === type);
+        if (type === "buy" && ex) return s; // Evita comprar más de 1 copia en el mismo carrito
         return { ...s, cart: ex ? s.cart.map((c) => (c === ex ? { ...c, qty: c.qty + 1 } : c)) : [...s.cart, { gameId, type, qty: 1 }] };
-      }),
+      });
+      return true;
+    },
     setQty: (gameId: string, type: PurchaseType, qty: number) =>
-      setState((s) => ({ ...s, cart: s.cart.map((c) => (c.gameId === gameId && c.type === type ? { ...c, qty: Math.max(1, Math.min(10, qty)) } : c)) })),
+      setState((s) => ({
+        ...s,
+        cart: s.cart.map((c) => (c.gameId === gameId && c.type === type ? { ...c, qty: type === "buy" ? 1 : Math.max(1, Math.min(10, qty)) } : c)),
+      })),
     removeFromCart: (gameId: string, type: PurchaseType) =>
       setState((s) => ({ ...s, cart: s.cart.filter((c) => !(c.gameId === gameId && c.type === type)) })),
     toggleWish: (gameId: string) =>
@@ -137,23 +151,28 @@ function useStoreValue() {
     checkout: (card: string): string | null => {
       if (!user || state.cart.length === 0) return null;
       const now = Date.now();
-      const items: TxItem[] = state.cart.map((c) => ({ gameId: c.gameId, title: getGame(c.gameId)?.title ?? c.gameId, type: c.type, qty: c.qty, unit: priceOf(c.gameId, c.type) }));
+      const validCart = sFilterOwned(state.cart, state.library, user.id);
+      if (validCart.length === 0) return null;
+      const items: TxItem[] = validCart.map((c) => ({ gameId: c.gameId, title: getGame(c.gameId)?.title ?? c.gameId, type: c.type, qty: c.qty, unit: priceOf(c.gameId, c.type) }));
       const tx: Transaction = { id: `T${now.toString().slice(-6)}`, userId: user.id, items, total: Math.round(items.reduce((a, i) => a + i.unit * i.qty, 0) * 100) / 100, date: now, region: user.region, card: card.slice(-4) };
       setState((s) => {
         let library = [...s.library];
-        for (const c of s.cart) {
+        for (const c of validCart) {
           const idx = library.findIndex((l) => l.userId === user.id && l.gameId === c.gameId);
           const entry: LibraryEntry = c.type === "buy" ? { userId: user.id, gameId: c.gameId, type: "buy", acquiredAt: now } : { userId: user.id, gameId: c.gameId, type: "rent", acquiredAt: now, expiresAt: now + RENTAL_MS };
           if (idx === -1) library.push(entry);
           else if (library[idx]!.type === "rent") library[idx] = entry;
         }
-        const newDl = s.cart.map((c) => c.gameId).filter((id, i, a) => a.indexOf(id) === i && !s.downloads.some((d) => d.gameId === id));
+        const newDl = validCart.map((c) => c.gameId).filter((id, i, a) => a.indexOf(id) === i && !s.downloads.some((d) => d.gameId === id));
         return { ...s, library, cart: [], transactions: [tx, ...s.transactions], downloads: [...s.downloads, ...newDl.map((gameId) => ({ gameId, progress: 0 }))] };
       });
       return tx.id;
     },
     startDownload: (gameId: string) =>
       setState((s) => ({ ...s, downloads: [...s.downloads.filter((d) => d.gameId !== gameId), { gameId, progress: 0 }] })),
+    // Cambio 4: Función para desinstalar un juego
+    uninstallGame: (gameId: string) =>
+      setState((s) => ({ ...s, downloads: s.downloads.filter((d) => d.gameId !== gameId) })),
     tickDownloads: () =>
       setState((s) => (s.downloads.some((d) => d.progress < 100) ? { ...s, downloads: s.downloads.map((d) => (d.progress < 100 ? { ...d, progress: Math.min(100, d.progress + 2 + Math.random() * 6) } : d)) } : s)),
     addReview: (gameId: string, rating: number, text: string) =>
@@ -168,6 +187,10 @@ function useStoreValue() {
     forceLogout: (sessionId: string) =>
       setState((s) => ({ ...s, sessions: s.sessions.filter((x) => x.id !== sessionId), currentSessionId: s.currentSessionId === sessionId ? null : s.currentSessionId })),
   };
+}
+
+function sFilterOwned(cart: CartItem[], library: LibraryEntry[], userId: string) {
+  return cart.filter((c) => !(c.type === "buy" && library.some((l) => l.userId === userId && l.gameId === c.gameId && l.type === "buy")));
 }
 
 type Store = ReturnType<typeof useStoreValue>;

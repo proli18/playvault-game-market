@@ -1,6 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useState } from "react";
-import { Heart, PlayCircle, ShoppingCart, Star, Clock } from "lucide-react";
+import { Heart, PlayCircle, ShoppingCart, Star, Clock, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { getGame } from "@/lib/games";
 import { useStore } from "@/lib/store";
@@ -28,12 +28,14 @@ export const Route = createFileRoute("/game/$id")({
 function GamePage() {
   const { id } = Route.useLoaderData();
   const game = getGame(id)!;
-  const { t, state, priceOf, addToCart, toggleWish, addReview } = useStore();
+  const { t, state, priceOf, isOwned, addToCart, toggleWish, addReview } = useStore();
   const [shot, setShot] = useState(0);
   const [rating, setRating] = useState(5);
   const [text, setText] = useState("");
   const buy = priceOf(game.id, "buy");
   const rent = priceOf(game.id, "rent");
+  const isFree = buy <= 0 || game.categories.includes("Free-to-play");
+  const owned = isOwned(game.id);
   const wished = state.wishlist.includes(game.id);
   const reviews = state.reviews.filter((r) => r.gameId === game.id);
   const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : game.rating;
@@ -67,16 +69,32 @@ function GamePage() {
           </dl>
           <p className="text-sm text-muted-foreground">{game.description}</p>
           <div className="space-y-2 pt-2">
-            <Button size="lg" className="w-full bg-gradient-brand text-base font-bold" onClick={() => { addToCart(game.id, "buy"); toast.success(`${game.title} · ${t("purchase")}`); }}>
-              <ShoppingCart className="h-5 w-5" /> {t("buy")} ({formatEUR(buy, state.lang)})
-            </Button>
-            <Button size="lg" variant="outline" className="w-full border-accent text-accent" onClick={() => { addToCart(game.id, "rent"); toast.success(`${game.title} · ${t("rental")}`); }}>
-              <Clock className="h-5 w-5" /> {t("rent")} ({formatEUR(rent, state.lang)})
-            </Button>
+            {owned ? (
+              <Button size="lg" variant="secondary" disabled className="w-full text-base font-bold">
+                <CheckCircle2 className="h-5 w-5 text-success" /> {t("owned")}
+              </Button>
+            ) : (
+              <>
+                <Button
+                  size="lg"
+                  className="w-full bg-gradient-brand text-base font-bold"
+                  onClick={() => {
+                    if (addToCart(game.id, "buy")) toast.success(`${game.title} · ${t("purchase")}`);
+                  }}
+                >
+                  <ShoppingCart className="h-5 w-5" /> {isFree ? formatEUR(0, state.lang) : `${t("buy")} (${formatEUR(buy, state.lang)})`}
+                </Button>
+                {!isFree && (
+                  <Button size="lg" variant="outline" className="w-full border-accent text-accent" onClick={() => { addToCart(game.id, "rent"); toast.success(`${game.title} · ${t("rental")}`); }}>
+                    <Clock className="h-5 w-5" /> {t("rent")} ({formatEUR(rent, state.lang)})
+                  </Button>
+                )}
+              </>
+            )}
             <Button variant="ghost" className="w-full" onClick={() => toggleWish(game.id)}>
               <Heart className={wished ? "h-4 w-4 fill-primary text-primary" : "h-4 w-4"} /> {wished ? t("inWish") : t("addWish")}
             </Button>
-            <p className="text-center text-xs text-muted-foreground">{t("vatIncl")}</p>
+            {!isFree && <p className="text-center text-xs text-muted-foreground">{t("vatIncl")}</p>}
           </div>
         </aside>
       </div>

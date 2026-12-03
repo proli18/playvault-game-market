@@ -20,17 +20,27 @@ function Index() {
   const [tab, setTab] = useState<Tab>("promo");
   const promo = state.promo;
   const promoGame = getGame(promo.gameId) ?? GAMES[0]!;
+
+  // Contabiliza únicamente las compras y alquileres reales registrados en las transacciones de usuarios
+  const userSalesOf = (gameId: string) =>
+    state.transactions
+      .flatMap((tx) => tx.items)
+      .filter((item) => item.gameId === gameId)
+      .reduce((acc, item) => acc + item.qty, 0);
+
   const list =
     tab === "promo"
       ? GAMES.filter((g) => priceOf(g.id, "buy") < g.price).concat(GAMES.filter((g) => priceOf(g.id, "buy") >= g.price))
       : tab === "ranking"
         ? [...GAMES].sort((a, b) => b.rating - a.rating)
-        : [...GAMES].sort((a, b) => b.sales - a.sales);
+        : [...GAMES].sort((a, b) => userSalesOf(b.id) - userSalesOf(a.id));
+
   const tabs: { id: Tab; label: string; icon: typeof Flame }[] = [
     { id: "promo", label: t("promotions"), icon: Percent },
     { id: "ranking", label: t("ranking"), icon: Trophy },
     { id: "best", label: t("bestSellers"), icon: Flame },
   ];
+
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-3 gap-3">
