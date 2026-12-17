@@ -3,14 +3,35 @@ export const IVA_RATE = 0.21;
 export interface PromoLike {
   active: boolean;
   discount: number;
+  targetType: "game" | "genre";
   genre: string;
+  gameId: string;
 }
 
-/** Final price (IVA already included in base). Applies the active promo when the genre matches. */
-export function applyPromo(price: number, genre: string, promo: PromoLike | null): number {
-  if (!promo || !promo.active || promo.discount <= 0) return price;
-  if (promo.genre !== "all" && promo.genre !== genre) return price;
-  const pct = Math.min(Math.max(promo.discount, 0), 90);
+/** Final price (IVA already included in base). Applies the best active discount matching EITHER the game OR its genre. */
+export function applyPromo(
+  price: number,
+  genre: string,
+  promoOrList: PromoLike | PromoLike[] | null,
+  gameId?: string
+): number {
+  if (price <= 0 || !promoOrList) return price;
+  const list = Array.isArray(promoOrList) ? promoOrList : [promoOrList];
+
+  let bestDiscount = 0;
+  for (const promo of list) {
+    if (!promo || !promo.active || promo.discount <= 0) continue;
+    const matches =
+      promo.targetType === "game"
+        ? Boolean(gameId && promo.gameId === gameId)
+        : promo.genre === "all" || promo.genre === genre;
+    if (matches && promo.discount > bestDiscount) {
+      bestDiscount = promo.discount;
+    }
+  }
+
+  if (bestDiscount <= 0) return price;
+  const pct = Math.min(Math.max(bestDiscount, 0), 90);
   return Math.round(price * (1 - pct / 100) * 100) / 100;
 }
 
